@@ -1050,7 +1050,9 @@ function select(g,fly){if(!g)return;sel=g;$('#cardT').textContent=g.userData.t;c
 function hideCard(){stopTalk();$('#card').hidden=true;if(typeof vrPanel!=='undefined')vrPanel.visible=false;ring.visible=false;sel=null;chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'))}
 $('#cardX').onclick=hideCard;
 const ray=new THREE.Raycaster();
-function pickRay(){for(const h of ray.intersectObjects(itemsG.children,true)){let o=h.object;while(o&&!o.userData.t)o=o.parent;if(o)return o}return null}
+let spritesOff=false;
+function pickRay(){if(!spritesOff){itemsG.traverse(o=>{if(o.isSprite||o.isPoints)o.raycast=()=>{}});spritesOff=true}   // οι φωτεινές άλως δεν είναι στόχοι (και στο VR δεν έχουν κάμερα)
+ for(const h of ray.intersectObjects(itemsG.children,true)){let o=h.object;while(o&&!o.userData.t)o=o.parent;if(o)return o}return null}
 function pickScreen(x,y){ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1),camera);const g=pickRay();g?select(g):hideCard()}
 
 /* ---------- Προεπισκόπηση: περιστροφή γύρω από το δωμάτιο ---------- */
@@ -1161,7 +1163,7 @@ $('#vrBtn').onclick=async()=>{
  renderer.xr.setReferenceSpaceType(floorRef?'local-floor':'local');await renderer.xr.setSession(s);vrSession=s;
  document.body.classList.add('in-vr');hideCard();setWalls(true);scene.background=BG;
  walls.forEach(w=>w.visible=true);ceilG.visible=true;outside.visible=true;
- roomRoot.rotation.set(0,0,0);roomRoot.position.set(0,floorRef?0:-1.6,-0.7);   // ο επισκέπτης στέκεται μπροστά, κοιτάζοντας το δωμάτιο
+ roomRoot.visible=true;reticle.visible=false;roomRoot.rotation.set(0,0,0);roomRoot.position.set(0,floorRef?0:-1.6,-0.7);   // ο επισκέπτης στέκεται μπροστά, κοιτάζοντας το δωμάτιο
  s.addEventListener('select',vrSelect);
  s.addEventListener('end',()=>{vrSession=null;gazeG.visible=false;document.body.classList.remove('in-vr');vrPanel.visible=false;roomRoot.position.set(0,0,0);roomRoot.rotation.set(0,0,0);hideCard();resize()})};
 
@@ -1176,7 +1178,8 @@ const gazeG=new THREE.Group();gazeG.add(gazeBg,gazeFill,gazeDot);[gazeBg,gazeFil
 const G={tgt:null,t:0,done:false,lastP:-1};
 function setFill(p){p=Math.round(p*40)/40;if(p===G.lastP)return;G.lastP=p;gazeFill.geometry.dispose();gazeFill.geometry=p>0?new THREE.RingGeometry(0.012,0.02,32,1,PI/2,-p*2*PI):new THREE.BufferGeometry()}
 const gO=new THREE.Vector3(),gD=new THREE.Vector3();
-function gazeUpdate(dt){const cam=activeCam();cam.getWorldPosition(gO);cam.getWorldDirection(gD);
+function gazeUpdate(dt){try{gazeStep(dt)}catch(e){gazeG.visible=false;if(!window.__gzErr){window.__gzErr=1;console.error(e)}}}
+function gazeStep(dt){const cam=activeCam();ray.camera=cam;cam.getWorldPosition(gO);cam.getWorldDirection(gD);
  gazeG.visible=true;gazeG.position.copy(gO).addScaledVector(gD,1.2);gazeG.quaternion.copy(cam.getWorldQuaternion(new THREE.Quaternion()));
  ray.set(gO,gD);let tgt=null,kind='';const g=pickRay();
  if(g){tgt=g;kind='obj'}else if(gD.y<-0.42){const fh=ray.intersectObject(floorM,false)[0];if(fh&&fh.distance<7){tgt='floor:'+Math.round(fh.point.x*2)+','+Math.round(fh.point.z*2);kind='floor';G.fp=fh.point}}
